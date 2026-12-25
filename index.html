@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Ночная выкладка</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#112f25;background:#f8faf7}
+main{display:grid;align-content:center;padding:24px;width:min(100%,32rem);margin:auto;min-height:100vh;min-height:100dvh}
+[hidden]{display:none}
+h1{margin:0;font-size:1.75rem;letter-spacing:-.03em}
+p{color:#355346;margin:.6rem 0}
+progress{width:100%;height:8px;accent-color:#086343}
+iframe{position:fixed;inset:0;border:none;width:100%;height:100%;background:#f8faf7}
+</style>
+<main>
+  <h1>Ночная выкладка</h1>
+  <p role="status">Загружаем симуляцию склада…</p>
+  <progress aria-label="Загрузка симуляции"></progress>
+  <noscript>Включите JavaScript в браузере, чтобы открыть симуляцию.</noscript>
+</main>
+<script>
+(async()=>{
+  const status=document.querySelector("p");
+  function message(text){
+    document.querySelector("progress").hidden=true;
+    status.textContent=text;
+  }
+  window.addEventListener("hashchange",()=>location.reload());
+  const part=location.hash.slice(1);
+  const missing="Откройте полную ссылку из сообщения, включая часть после знака #.";
+  if(!/^[a-zA-Z0-9_-]{43}$/.test(part))return message(missing);
+  if(!window.crypto?.subtle||!window.DecompressionStream)
+    return message("Откройте ссылку в актуальной версии Chrome, Edge, Safari или Firefox.");
+  try{
+    const raw=Uint8Array.from(atob(part.replaceAll("-","+").replaceAll("_","/")+"="),c=>c.charCodeAt(0));
+    const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+    const response=await fetch("./simulation.bin?v=80e603ce1faf3470",{credentials:"omit",referrerPolicy:"no-referrer"});
+    if(!response.ok)throw Error("Загрузка прервана");
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    const packed=await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.subarray(0,12)},key,bytes.subarray(12));
+    status.textContent="Открываем склад в 3D…";
+    const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
+    const html=new Blob([await new Response(stream).arrayBuffer()],{type:"text/html;charset=utf-8"});
+    // Внутренние ссылки отчёта работают независимо от полной ссылки для коллег.
+    const frame=document.createElement("iframe");
+    frame.title="Ночная выкладка";
+    frame.src=URL.createObjectURL(html);
+    frame.onload=()=>{document.querySelector("main").hidden=true};
+    document.body.append(frame);
+  }catch(error){
+    message(error.name==="OperationError"?missing:"Не удалось загрузить симуляцию. Проверьте соединение и обновите страницу.");
+  }
+})();
+</script>
+</html>
